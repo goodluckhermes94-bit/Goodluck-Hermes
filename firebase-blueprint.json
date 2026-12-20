@@ -1,0 +1,307 @@
+{
+  "entities": {
+    "AdminMarker": {
+      "title": "Admin Marker",
+      "description": "Trusted administrator role marker document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "description": "Admin email address" },
+        "grantedBy": { "type": "string", "description": "UID that granted admin access" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["email", "grantedBy", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Authenticated user profile storing role and optional link to a registered Kikoba member.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["ADMIN", "MEMBER"] },
+        "linkedMemberId": { "type": "string" },
+        "preferredLang": { "type": "string", "enum": ["EN", "SW"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "preferredLang", "createdAt", "updatedAt"]
+    },
+    "GroupConfig": {
+      "title": "Group Rules Configuration",
+      "description": "Savings group contribution amount, Sunday deadline, and late fine rate.",
+      "type": "object",
+      "properties": {
+        "groupName": { "type": "string" },
+        "currency": { "type": "string" },
+        "contributionAmountTzs": { "type": "integer" },
+        "deadlineDayOfWeek": { "type": "integer" },
+        "deadlineHour": { "type": "integer" },
+        "finePerDayTzs": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupName", "currency", "contributionAmountTzs", "deadlineDayOfWeek", "deadlineHour", "finePerDayTzs", "updatedAt"]
+    },
+    "GroupSummary": {
+      "title": "Group Financial Summary",
+      "description": "Public-to-members aggregate dashboard totals without individual PII or private records.",
+      "type": "object",
+      "properties": {
+        "totalContributionsTzs": { "type": "integer" },
+        "totalFinesCollectedTzs": { "type": "integer" },
+        "outstandingFinesTzs": { "type": "integer" },
+        "totalLoansIssuedTzs": { "type": "integer" },
+        "totalLoansRepaidTzs": { "type": "integer" },
+        "outstandingLoanBalanceTzs": { "type": "integer" },
+        "availableCashBalanceTzs": { "type": "integer" },
+        "currentWeekTargetTzs": { "type": "integer" },
+        "currentWeekCollectedTzs": { "type": "integer" },
+        "currentWeekPaidCount": { "type": "integer" },
+        "totalMembers": { "type": "integer" },
+        "currentCycleWeek": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "totalContributionsTzs", "totalFinesCollectedTzs", "outstandingFinesTzs",
+        "totalLoansIssuedTzs", "totalLoansRepaidTzs", "outstandingLoanBalanceTzs",
+        "availableCashBalanceTzs", "currentWeekTargetTzs", "currentWeekCollectedTzs",
+        "currentWeekPaidCount", "totalMembers", "currentCycleWeek", "updatedAt"
+      ]
+    },
+    "Member": {
+      "title": "Group Member",
+      "description": "Registered Kikoba member with aggregate personal balances.",
+      "type": "object",
+      "properties": {
+        "memberCode": { "type": "string" },
+        "fullName": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "linkedUid": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] },
+        "totalContributionsTzs": { "type": "integer" },
+        "outstandingFinesTzs": { "type": "integer" },
+        "paidFinesTzs": { "type": "integer" },
+        "totalLoansBorrowedTzs": { "type": "integer" },
+        "outstandingLoanBalanceTzs": { "type": "integer" },
+        "missedWeeksCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "memberCode", "fullName", "linkedUid", "status",
+        "totalContributionsTzs", "outstandingFinesTzs", "paidFinesTzs",
+        "totalLoansBorrowedTzs", "outstandingLoanBalanceTzs", "missedWeeksCount",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "Contribution": {
+      "title": "Weekly Contribution",
+      "description": "Weekly Sunday contribution record keyed deterministically by cycleWeek_memberId.",
+      "type": "object",
+      "properties": {
+        "memberId": { "type": "string" },
+        "memberName": { "type": "string" },
+        "memberUid": { "type": "string" },
+        "cycleWeek": { "type": "string" },
+        "dueDateMs": { "type": "integer" },
+        "amountDueTzs": { "type": "integer" },
+        "amountPaidTzs": { "type": "integer" },
+        "lateDays": { "type": "integer" },
+        "autoFineTzs": { "type": "integer" },
+        "status": { "type": "string", "enum": ["CONFIRMED", "PENDING", "REVERSED"] },
+        "paymentMethod": { "type": "string" },
+        "referenceNote": { "type": "string" },
+        "paidAtMs": { "type": "integer" },
+        "confirmedByUid": { "type": "string" },
+        "reversalReason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "memberId", "memberName", "memberUid", "cycleWeek", "dueDateMs",
+        "amountDueTzs", "amountPaidTzs", "lateDays", "autoFineTzs",
+        "status", "paymentMethod", "paidAtMs", "confirmedByUid", "createdAt", "updatedAt"
+      ]
+    },
+    "Fine": {
+      "title": "Fine Record",
+      "description": "Separate fines ledger entry for late contributions or rule violations.",
+      "type": "object",
+      "properties": {
+        "memberId": { "type": "string" },
+        "memberName": { "type": "string" },
+        "memberUid": { "type": "string" },
+        "sourceType": { "type": "string", "enum": ["LATE_CONTRIBUTION", "MISSED_SUNDAY", "MANUAL_RULE"] },
+        "referenceId": { "type": "string" },
+        "cycleWeek": { "type": "string" },
+        "reason": { "type": "string" },
+        "daysLate": { "type": "integer" },
+        "amountTzs": { "type": "integer" },
+        "amountPaidTzs": { "type": "integer" },
+        "status": { "type": "string", "enum": ["UNPAID", "PARTIAL", "PAID", "WAIVED", "REVERSED"] },
+        "paidAtMs": { "type": "integer" },
+        "confirmedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "memberId", "memberName", "memberUid", "sourceType", "cycleWeek",
+        "reason", "daysLate", "amountTzs", "amountPaidTzs", "status",
+        "confirmedByUid", "createdAt", "updatedAt"
+      ]
+    },
+    "Loan": {
+      "title": "Group Loan",
+      "description": "Loan issued from group savings funds to a member.",
+      "type": "object",
+      "properties": {
+        "memberId": { "type": "string" },
+        "memberName": { "type": "string" },
+        "memberUid": { "type": "string" },
+        "principalTzs": { "type": "integer" },
+        "interestRatePct": { "type": "number" },
+        "totalPayableTzs": { "type": "integer" },
+        "amountRepaidTzs": { "type": "integer" },
+        "outstandingBalanceTzs": { "type": "integer" },
+        "purpose": { "type": "string" },
+        "issuedDateMs": { "type": "integer" },
+        "dueDateMs": { "type": "integer" },
+        "status": { "type": "string", "enum": ["ACTIVE", "PARTIAL", "PAID", "OVERDUE", "REVERSED"] },
+        "issuedByUid": { "type": "string" },
+        "reversalReason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "memberId", "memberName", "memberUid", "principalTzs", "interestRatePct",
+        "totalPayableTzs", "amountRepaidTzs", "outstandingBalanceTzs", "purpose",
+        "issuedDateMs", "dueDateMs", "status", "issuedByUid", "createdAt", "updatedAt"
+      ]
+    },
+    "Repayment": {
+      "title": "Loan Repayment",
+      "description": "Partial or full repayment applied to a group loan.",
+      "type": "object",
+      "properties": {
+        "loanId": { "type": "string" },
+        "memberId": { "type": "string" },
+        "memberName": { "type": "string" },
+        "memberUid": { "type": "string" },
+        "amountTzs": { "type": "integer" },
+        "paymentMethod": { "type": "string" },
+        "note": { "type": "string" },
+        "paidAtMs": { "type": "integer" },
+        "status": { "type": "string", "enum": ["CONFIRMED", "REVERSED"] },
+        "confirmedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "loanId", "memberId", "memberName", "memberUid", "amountTzs",
+        "paymentMethod", "paidAtMs", "status", "confirmedByUid", "createdAt", "updatedAt"
+      ]
+    },
+    "PeerLoan": {
+      "title": "Member-to-Member Loan",
+      "description": "Private loan recorded separately between two members without affecting group cash.",
+      "type": "object",
+      "properties": {
+        "lenderMemberId": { "type": "string" },
+        "lenderName": { "type": "string" },
+        "lenderUid": { "type": "string" },
+        "borrowerMemberId": { "type": "string" },
+        "borrowerName": { "type": "string" },
+        "borrowerUid": { "type": "string" },
+        "amountTzs": { "type": "integer" },
+        "amountRepaidTzs": { "type": "integer" },
+        "outstandingTzs": { "type": "integer" },
+        "dueDateMs": { "type": "integer" },
+        "note": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "PARTIAL", "PAID", "OVERDUE", "REVERSED"] },
+        "recordedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "lenderMemberId", "lenderName", "lenderUid", "borrowerMemberId",
+        "borrowerName", "borrowerUid", "amountTzs", "amountRepaidTzs",
+        "outstandingTzs", "dueDateMs", "status", "recordedByUid", "createdAt", "updatedAt"
+      ]
+    },
+    "FinancialTransaction": {
+      "title": "Financial Transaction Ledger Entry",
+      "description": "Immutable journal entry for every cash inflow, outflow, or reversal.",
+      "type": "object",
+      "properties": {
+        "txType": { "type": "string", "enum": ["CONTRIBUTION", "FINE_PAYMENT", "LOAN_DISBURSEMENT", "LOAN_REPAYMENT", "REVERSAL"] },
+        "direction": { "type": "string", "enum": ["IN", "OUT"] },
+        "memberId": { "type": "string" },
+        "memberName": { "type": "string" },
+        "memberUid": { "type": "string" },
+        "amountTzs": { "type": "integer" },
+        "referenceId": { "type": "string" },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["POSTED", "REVERSED"] },
+        "recordedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "txType", "direction", "memberId", "memberName", "memberUid",
+        "amountTzs", "referenceId", "description", "status", "recordedByUid",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "AuditLog": {
+      "title": "Audit Log Entry",
+      "description": "Append-only record of administrative actions, edits, and transaction reversals.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string" },
+        "entityType": { "type": "string" },
+        "entityId": { "type": "string" },
+        "summary": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorEmail": { "type": "string" },
+        "previousValue": { "type": "string" },
+        "newValue": { "type": "string" },
+        "reason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "entityType", "entityId", "summary", "actorUid", "actorEmail", "createdAt"]
+    },
+    "NotificationItem": {
+      "title": "In-App Notification",
+      "description": "Sunday reminders, overdue notices, unpaid fine alerts, and loan repayment reminders.",
+      "type": "object",
+      "properties": {
+        "titleEn": { "type": "string" },
+        "titleSw": { "type": "string" },
+        "bodyEn": { "type": "string" },
+        "bodySw": { "type": "string" },
+        "category": { "type": "string", "enum": ["SUNDAY_REMINDER", "OVERDUE", "FINE", "LOAN_DUE", "PAYMENT_CONFIRMED"] },
+        "memberId": { "type": "string" },
+        "memberUid": { "type": "string" },
+        "recipientScope": { "type": "string", "enum": ["GROUP", "MEMBER"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleEn", "titleSw", "bodyEn", "bodySw", "category", "memberId", "memberUid", "recipientScope", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": { "schema": { "$ref": "#/entities/AdminMarker" }, "description": "Administrator role markers" },
+    "/user_profiles/{uid}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Signed-in user profiles" },
+    "/group_config/{docId}": { "schema": { "$ref": "#/entities/GroupConfig" }, "description": "Group financial rules" },
+    "/group_summary/{docId}": { "schema": { "$ref": "#/entities/GroupSummary" }, "description": "Group financial aggregate summary" },
+    "/members/{memberId}": { "schema": { "$ref": "#/entities/Member" }, "description": "Registered Kikoba members" },
+    "/contributions/{contribId}": { "schema": { "$ref": "#/entities/Contribution" }, "description": "Weekly Sunday contributions" },
+    "/fines/{fineId}": { "schema": { "$ref": "#/entities/Fine" }, "description": "Separate fines ledger" },
+    "/loans/{loanId}": { "schema": { "$ref": "#/entities/Loan" }, "description": "Group loans" },
+    "/repayments/{repaymentId}": { "schema": { "$ref": "#/entities/Repayment" }, "description": "Loan repayments" },
+    "/peer_loans/{peerLoanId}": { "schema": { "$ref": "#/entities/PeerLoan" }, "description": "Member-to-member private loans" },
+    "/transactions/{txId}": { "schema": { "$ref": "#/entities/FinancialTransaction" }, "description": "Immutable financial transaction journal" },
+    "/audit_logs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Append-only admin audit log" },
+    "/notifications/{notifId}": { "schema": { "$ref": "#/entities/NotificationItem" }, "description": "In-app notifications" }
+  }
+}

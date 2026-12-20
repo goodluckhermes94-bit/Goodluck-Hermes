@@ -1,0 +1,6 @@
+{
+  "name": "KIKOBA Manager",
+  "description": "Community savings group manager for Tanzanian Kikoba groups in TZS with contributions, fines, loans, RBAC, notifications, and PDF/CSV reports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

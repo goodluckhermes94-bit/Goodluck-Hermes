@@ -1,0 +1,529 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Default-deny catch-all safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isNonEmptyStr(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidTs(val) {
+      return val is timestamp && val <= request.time;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn()
+        && request.auth.token.email == 'goodluckhermes08@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+    function isValidAdminMarker(data) {
+      return isNonEmptyStr(data.email, 200)
+        && isNonEmptyStr(data.grantedBy, 128)
+        && isValidTs(data.createdAt);
+    }
+
+    function isValidUserProfile(data) {
+      return isNonEmptyStr(data.uid, 128)
+        && isNonEmptyStr(data.displayName, 120)
+        && data.email is string && data.email.size() <= 200
+        && data.role in ['ADMIN', 'MEMBER']
+        && isOptStr(data, 'linkedMemberId', 128)
+        && data.preferredLang in ['EN', 'SW']
+        && isValidTs(data.createdAt)
+        && isValidTs(data.updatedAt);
+    }
+
+    function isValidGroupConfig(data) {
+      return isNonEmptyStr(data.groupName, 80)
+        && data.currency == 'TZS'
+        && data.contributionAmountTzs is int && data.contributionAmountTzs >= 500 && data.contributionAmountTzs <= 10000000
+        && data.deadlineDayOfWeek is int && data.deadlineDayOfWeek >= 1 && data.deadlineDayOfWeek <= 7
+        && data.deadlineHour is int && data.deadlineHour >= 0 && data.deadlineHour <= 23
+        && data.finePerDayTzs is int && data.finePerDayTzs >= 0 && data.finePerDayTzs <= 1000000
+        && isValidTs(data.updatedAt);
+    }
+
+    function isValidGroupSummary(data) {
+      return data.totalContributionsTzs is int && data.totalContributionsTzs >= 0
+        && data.totalFinesCollectedTzs is int && data.totalFinesCollectedTzs >= 0
+        && data.outstandingFinesTzs is int && data.outstandingFinesTzs >= 0
+        && data.totalLoansIssuedTzs is int && data.totalLoansIssuedTzs >= 0
+        && data.totalLoansRepaidTzs is int && data.totalLoansRepaidTzs >= 0
+        && data.outstandingLoanBalanceTzs is int && data.outstandingLoanBalanceTzs >= 0
+        && data.availableCashBalanceTzs is int
+        && data.currentWeekTargetTzs is int && data.currentWeekTargetTzs >= 0
+        && data.currentWeekCollectedTzs is int && data.currentWeekCollectedTzs >= 0
+        && data.currentWeekPaidCount is int && data.currentWeekPaidCount >= 0
+        && data.totalMembers is int && data.totalMembers >= 0
+        && isNonEmptyStr(data.currentCycleWeek, 32)
+        && isValidTs(data.updatedAt);
+    }
+
+    function isValidMember(data) {
+      return isNonEmptyStr(data.memberCode, 32)
+        && isNonEmptyStr(data.fullName, 120)
+        && isOptStr(data, 'phone', 40)
+        && isOptStr(data, 'email', 200)
+        && isNonEmptyStr(data.linkedUid, 128)
+        && data.status in ['ACTIVE', 'INACTIVE']
+        && data.totalContributionsTzs is int && data.totalContributionsTzs >= 0
+        && data.outstandingFinesTzs is int && data.outstandingFinesTzs >= 0
+        && data.paidFinesTzs is int && data.paidFinesTzs >= 0
+        && data.totalLoansBorrowedTzs is int && data.totalLoansBorrowedTzs >= 0
+        && data.outstandingLoanBalanceTzs is int && data.outstandingLoanBalanceTzs >= 0
+        && data.missedWeeksCount is int && data.missedWeeksCount >= 0
+        && isValidTs(data.createdAt)
+        && isValidTs(data.updatedAt);
+    }
+
+    function isValidContribution(data) {
+      return isNonEmptyStr(data.memberId, 128)
+        && isNonEmptyStr(data.memberName, 120)
+        && isNonEmptyStr(data.memberUid, 128)
+        && isNonEmptyStr(data.cycleWeek, 32)
+        && data.dueDateMs is int && data.dueDateMs > 0
+        && data.amountDueTzs is int && data.amountDueTzs >= 0
+        && data.amountPaidTzs is int && data.amountPaidTzs >= 0
+        && data.lateDays is int && data.lateDays >= 0
+        && data.autoFineTzs is int && data.autoFineTzs >= 0
+        && data.status in ['CONFIRMED', 'PENDING', 'REVERSED']
+        && isNonEmptyStr(data.paymentMethod, 60)
+        && isOptStr(data, 'referenceNote', 300)
+        && data.paidAtMs is int && data.paidAtMs >= 0
+        && isNonEmptyStr(data.confirmedByUid, 128)
+        && isOptStr(data, 'reversalReason', 300)
+        && isValidTs(data.createdAt)
+        && isValidTs(data.updatedAt);
+    }
+
+    function isValidFine(data) {
+      return isNonEmptyStr(data.memberId, 128)
+        && isNonEmptyStr(data.memberName, 120)
+        && isNonEmptyStr(data.memberUid, 128)
+        && data.sourceType in ['LATE_CONTRIBUTION', 'MISSED_SUNDAY', 'MANUAL_RULE']
+        && isOptStr(data, 'referenceId', 128)
+        && isNonEmptyStr(data.cycleWeek, 32)
+        && isNonEmptyStr(data.reason, 300)
+        && data.daysLate is int && data.daysLate >= 0
+        && data.amountTzs is int && data.amountTzs >= 0
+        && data.amountPaidTzs is int && data.amountPaidTzs >= 0 && data.amountPaidTzs <= data.amountTzs
+        && data.status in ['UNPAID', 'PARTIAL', 'PAID', 'WAIVED', 'REVERSED']
+        && (!('paidAtMs' in data) || (data.paidAtMs is int && data.paidAtMs >= 0))
+        && isNonEmptyStr(data.confirmedByUid, 128)
+        && isOptStr(data, 'reversalReason', 300)
+        && isValidTs(data.createdAt)
+        && isValidTs(data.updatedAt);
+    }
+
+    function isValidLoan(data) {
+      return isNonEmptyStr(data.memberId, 128)
+        && isNonEmptyStr(data.memberName, 120)
+        && isNonEmptyStr(data.memberUid, 128)
+        && data.principalTzs is int && data.principalTzs > 0
+        && (data.interestRatePct is int || data.interestRatePct is float) && data.interestRatePct >= 0 && data.interestRatePct <= 100
+        && data.totalPayableTzs is int && data.totalPayableTzs >= data.principalTzs
+        && data.amountRepaidTzs is int && data.amountRepaidTzs >= 0 && data.amountRepaidTzs <= data.totalPayableTzs
+        && data.outstandingBalanceTzs is int && data.outstandingBalanceTzs >= 0
+        && isNonEmptyStr(data.purpose, 300)
+        && data.issuedDateMs is int && data.issuedDateMs > 0
+        && data.dueDateMs is int && data.dueDateMs > 0
+        && data.status in ['ACTIVE', 'PARTIAL', 'PAID', 'OVERDUE', 'REVERSED']
+        && isNonEmptyStr(data.issuedByUid, 128)
+        && isOptStr(data, 'reversalReason', 300)
+        && isValidTs(data.createdAt)
+        && isValidTs(data.updatedAt);
+    }
+
+    function isValidRepayment(data) {
+      return isNonEmptyStr(data.loanId, 128)
+        && isNonEmptyStr(data.memberId, 128)
+        && isNonEmptyStr(data.memberName, 120)
+        && isNonEmptyStr(data.memberUid, 128)
+        && data.amountTzs is int && data.amountTzs > 0
+        && isNonEmptyStr(data.paymentMethod, 60)
+        && isOptStr(data, 'note', 300)
+        && data.paidAtMs is int && data.paidAtMs > 0
+        && data.status in ['CONFIRMED', 'REVERSED']
+        && isNonEmptyStr(data.confirmedByUid, 128)
+        && isOptStr(data, 'reversalReason', 300)
+        && isValidTs(data.createdAt)
+        && isValidTs(data.updatedAt);
+    }
+
+    function isValidPeerLoan(data) {
+      return isNonEmptyStr(data.lenderMemberId, 128)
+        && isNonEmptyStr(data.lenderName, 120)
+        && isNonEmptyStr(data.lenderUid, 128)
+        && isNonEmptyStr(data.borrowerMemberId, 128)
+        && isNonEmptyStr(data.borrowerName, 120)
+        && isNonEmptyStr(data.borrowerUid, 128)
+        && data.lenderMemberId != data.borrowerMemberId
+        && data.amountTzs is int && data.amountTzs > 0
+        && data.amountRepaidTzs is int && data.amountRepaidTzs >= 0 && data.amountRepaidTzs <= data.amountTzs
+        && data.outstandingTzs is int && data.outstandingTzs >= 0
+        && data.dueDateMs is int && data.dueDateMs > 0
+        && isOptStr(data, 'note', 300)
+        && data.status in ['ACTIVE', 'PARTIAL', 'PAID', 'OVERDUE', 'REVERSED']
+        && isNonEmptyStr(data.recordedByUid, 128)
+        && isOptStr(data, 'reversalReason', 300)
+        && isValidTs(data.createdAt)
+        && isValidTs(data.updatedAt);
+    }
+
+    function isValidTransaction(data) {
+      return data.txType in ['CONTRIBUTION', 'FINE_PAYMENT', 'LOAN_DISBURSEMENT', 'LOAN_REPAYMENT', 'REVERSAL']
+        && data.direction in ['IN', 'OUT']
+        && isNonEmptyStr(data.memberId, 128)
+        && isNonEmptyStr(data.memberName, 120)
+        && isNonEmptyStr(data.memberUid, 128)
+        && data.amountTzs is int && data.amountTzs > 0
+        && isNonEmptyStr(data.referenceId, 128)
+        && isNonEmptyStr(data.description, 400)
+        && data.status in ['POSTED', 'REVERSED']
+        && isNonEmptyStr(data.recordedByUid, 128)
+        && isValidTs(data.createdAt)
+        && isValidTs(data.updatedAt);
+    }
+
+    function isValidAuditLog(data) {
+      return isNonEmptyStr(data.action, 80)
+        && isNonEmptyStr(data.entityType, 60)
+        && isNonEmptyStr(data.entityId, 128)
+        && isNonEmptyStr(data.summary, 400)
+        && isNonEmptyStr(data.actorUid, 128)
+        && data.actorUid == request.auth.uid
+        && isNonEmptyStr(data.actorEmail, 200)
+        && isOptStr(data, 'previousValue', 500)
+        && isOptStr(data, 'newValue', 500)
+        && isOptStr(data, 'reason', 300)
+        && isValidTs(data.createdAt);
+    }
+
+    function isValidNotification(data) {
+      return isNonEmptyStr(data.titleEn, 160)
+        && isNonEmptyStr(data.titleSw, 160)
+        && isNonEmptyStr(data.bodyEn, 500)
+        && isNonEmptyStr(data.bodySw, 500)
+        && data.category in ['SUNDAY_REMINDER', 'OVERDUE', 'FINE', 'LOAN_DUE', 'PAYMENT_CONFIRMED']
+        && isNonEmptyStr(data.memberId, 128)
+        && isNonEmptyStr(data.memberUid, 128)
+        && data.recipientScope in ['GROUP', 'MEMBER']
+        && isValidTs(data.createdAt);
+    }
+
+    // --- ADMINS ---
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(uid) && isValidAdminMarker(incoming())
+        && incoming().keys().hasAll(['email', 'grantedBy', 'createdAt'])
+        && incoming().keys().hasOnly(['email', 'grantedBy', 'createdAt']);
+      allow update, delete: if false;
+    }
+
+    // --- USER PROFILES ---
+    match /user_profiles/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(uid) && isValidUserProfile(incoming())
+        && incoming().keys().hasAll(['uid', 'displayName', 'email', 'role', 'preferredLang', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'displayName', 'email', 'role', 'linkedMemberId', 'preferredLang', 'createdAt', 'updatedAt'])
+        && (
+          (request.auth.uid == uid && incoming().uid == uid && (
+            incoming().role == 'MEMBER' || (incoming().role == 'ADMIN' && isAdmin())
+          ))
+          || isAdmin()
+        );
+      allow update: if isSignedIn() && isValidId(uid) && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'role', 'linkedMemberId', 'preferredLang', 'updatedAt']))
+          || (request.auth.uid == uid
+              && incoming().role == existing().role
+              && (!('linkedMemberId' in incoming()) || ('linkedMemberId' in existing() && incoming().linkedMemberId == existing().linkedMemberId))
+              && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredLang', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // --- GROUP CONFIG (rules readable by all signed-in members, editable by admin) ---
+    match /group_config/{docId} {
+      allow get: if isSignedIn() && isValidId(docId);
+      allow list: if false;
+      allow create: if isAdmin() && isValidId(docId) && isValidGroupConfig(incoming())
+        && incoming().keys().hasAll(['groupName', 'currency', 'contributionAmountTzs', 'deadlineDayOfWeek', 'deadlineHour', 'finePerDayTzs', 'updatedAt'])
+        && incoming().keys().hasOnly(['groupName', 'currency', 'contributionAmountTzs', 'deadlineDayOfWeek', 'deadlineHour', 'finePerDayTzs', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(docId) && isValidGroupConfig(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['groupName', 'currency', 'contributionAmountTzs', 'deadlineDayOfWeek', 'deadlineHour', 'finePerDayTzs', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // --- GROUP SUMMARY (aggregate dashboard metrics readable by all signed-in members) ---
+    match /group_summary/{docId} {
+      allow get: if isSignedIn() && isValidId(docId);
+      allow list: if false;
+      allow create: if isAdmin() && isValidId(docId) && isValidGroupSummary(incoming())
+        && incoming().keys().hasAll([
+          'totalContributionsTzs', 'totalFinesCollectedTzs', 'outstandingFinesTzs',
+          'totalLoansIssuedTzs', 'totalLoansRepaidTzs', 'outstandingLoanBalanceTzs',
+          'availableCashBalanceTzs', 'currentWeekTargetTzs', 'currentWeekCollectedTzs',
+          'currentWeekPaidCount', 'totalMembers', 'currentCycleWeek', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'totalContributionsTzs', 'totalFinesCollectedTzs', 'outstandingFinesTzs',
+          'totalLoansIssuedTzs', 'totalLoansRepaidTzs', 'outstandingLoanBalanceTzs',
+          'availableCashBalanceTzs', 'currentWeekTargetTzs', 'currentWeekCollectedTzs',
+          'currentWeekPaidCount', 'totalMembers', 'currentCycleWeek', 'updatedAt'
+        ]);
+      allow update: if isAdmin() && isValidId(docId) && isValidGroupSummary(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'totalContributionsTzs', 'totalFinesCollectedTzs', 'outstandingFinesTzs',
+          'totalLoansIssuedTzs', 'totalLoansRepaidTzs', 'outstandingLoanBalanceTzs',
+          'availableCashBalanceTzs', 'currentWeekTargetTzs', 'currentWeekCollectedTzs',
+          'currentWeekPaidCount', 'totalMembers', 'currentCycleWeek', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // --- MEMBERS (members see ONLY their own record; admin sees & manages all) ---
+    match /members/{memberId} {
+      allow get: if isSignedIn() && isValidId(memberId) && (isAdmin() || existing().linkedUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || existing().linkedUid == request.auth.uid);
+      allow create: if isAdmin() && isValidId(memberId) && isValidMember(incoming())
+        && incoming().keys().hasAll([
+          'memberCode', 'fullName', 'linkedUid', 'status',
+          'totalContributionsTzs', 'outstandingFinesTzs', 'paidFinesTzs',
+          'totalLoansBorrowedTzs', 'outstandingLoanBalanceTzs', 'missedWeeksCount',
+          'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'memberCode', 'fullName', 'phone', 'email', 'linkedUid', 'status',
+          'totalContributionsTzs', 'outstandingFinesTzs', 'paidFinesTzs',
+          'totalLoansBorrowedTzs', 'outstandingLoanBalanceTzs', 'missedWeeksCount',
+          'createdAt', 'updatedAt'
+        ]);
+      allow update: if isAdmin() && isValidId(memberId) && isValidMember(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'memberCode', 'fullName', 'phone', 'email', 'linkedUid', 'status',
+          'totalContributionsTzs', 'outstandingFinesTzs', 'paidFinesTzs',
+          'totalLoansBorrowedTzs', 'outstandingLoanBalanceTzs', 'missedWeeksCount',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // --- CONTRIBUTIONS (no deletes; members see ONLY their own) ---
+    match /contributions/{contribId} {
+      allow get: if isSignedIn() && isValidId(contribId) && (isAdmin() || existing().memberUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || existing().memberUid == request.auth.uid);
+      allow create: if isAdmin() && isValidId(contribId) && isValidContribution(incoming())
+        && incoming().keys().hasAll([
+          'memberId', 'memberName', 'memberUid', 'cycleWeek', 'dueDateMs',
+          'amountDueTzs', 'amountPaidTzs', 'lateDays', 'autoFineTzs',
+          'status', 'paymentMethod', 'paidAtMs', 'confirmedByUid', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'memberId', 'memberName', 'memberUid', 'cycleWeek', 'dueDateMs',
+          'amountDueTzs', 'amountPaidTzs', 'lateDays', 'autoFineTzs',
+          'status', 'paymentMethod', 'referenceNote', 'paidAtMs', 'confirmedByUid',
+          'reversalReason', 'createdAt', 'updatedAt'
+        ]);
+      allow update: if isAdmin() && isValidId(contribId) && isValidContribution(incoming())
+        && incoming().memberId == existing().memberId
+        && incoming().cycleWeek == existing().cycleWeek
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'amountPaidTzs', 'lateDays', 'autoFineTzs', 'status', 'paymentMethod',
+          'referenceNote', 'paidAtMs', 'confirmedByUid', 'reversalReason', 'updatedAt', 'memberUid'
+        ]);
+      allow delete: if false;
+    }
+
+    // --- FINES LEDGER (no deletes; members see ONLY their own) ---
+    match /fines/{fineId} {
+      allow get: if isSignedIn() && isValidId(fineId) && (isAdmin() || existing().memberUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || existing().memberUid == request.auth.uid);
+      allow create: if isAdmin() && isValidId(fineId) && isValidFine(incoming())
+        && incoming().keys().hasAll([
+          'memberId', 'memberName', 'memberUid', 'sourceType', 'cycleWeek',
+          'reason', 'daysLate', 'amountTzs', 'amountPaidTzs', 'status',
+          'confirmedByUid', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'memberId', 'memberName', 'memberUid', 'sourceType', 'referenceId', 'cycleWeek',
+          'reason', 'daysLate', 'amountTzs', 'amountPaidTzs', 'status',
+          'paidAtMs', 'confirmedByUid', 'reversalReason', 'createdAt', 'updatedAt'
+        ]);
+      allow update: if isAdmin() && isValidId(fineId) && isValidFine(incoming())
+        && incoming().memberId == existing().memberId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'amountPaidTzs', 'status', 'paidAtMs', 'confirmedByUid',
+          'reversalReason', 'reason', 'updatedAt', 'memberUid'
+        ]);
+      allow delete: if false;
+    }
+
+    // --- GROUP LOANS (no deletes; members see ONLY their own) ---
+    match /loans/{loanId} {
+      allow get: if isSignedIn() && isValidId(loanId) && (isAdmin() || existing().memberUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || existing().memberUid == request.auth.uid);
+      allow create: if isAdmin() && isValidId(loanId) && isValidLoan(incoming())
+        && incoming().keys().hasAll([
+          'memberId', 'memberName', 'memberUid', 'principalTzs', 'interestRatePct',
+          'totalPayableTzs', 'amountRepaidTzs', 'outstandingBalanceTzs', 'purpose',
+          'issuedDateMs', 'dueDateMs', 'status', 'issuedByUid', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'memberId', 'memberName', 'memberUid', 'principalTzs', 'interestRatePct',
+          'totalPayableTzs', 'amountRepaidTzs', 'outstandingBalanceTzs', 'purpose',
+          'issuedDateMs', 'dueDateMs', 'status', 'issuedByUid', 'reversalReason',
+          'createdAt', 'updatedAt'
+        ]);
+      allow update: if isAdmin() && isValidId(loanId) && isValidLoan(incoming())
+        && incoming().memberId == existing().memberId
+        && incoming().principalTzs == existing().principalTzs
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'amountRepaidTzs', 'outstandingBalanceTzs', 'dueDateMs', 'status',
+          'purpose', 'reversalReason', 'updatedAt', 'memberUid'
+        ]);
+      allow delete: if false;
+    }
+
+    // --- LOAN REPAYMENTS (no deletes; members see ONLY their own) ---
+    match /repayments/{repaymentId} {
+      allow get: if isSignedIn() && isValidId(repaymentId) && (isAdmin() || existing().memberUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || existing().memberUid == request.auth.uid);
+      allow create: if isAdmin() && isValidId(repaymentId) && isValidRepayment(incoming())
+        && incoming().keys().hasAll([
+          'loanId', 'memberId', 'memberName', 'memberUid', 'amountTzs',
+          'paymentMethod', 'paidAtMs', 'status', 'confirmedByUid', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'loanId', 'memberId', 'memberName', 'memberUid', 'amountTzs',
+          'paymentMethod', 'note', 'paidAtMs', 'status', 'confirmedByUid',
+          'reversalReason', 'createdAt', 'updatedAt'
+        ]);
+      allow update: if isAdmin() && isValidId(repaymentId) && isValidRepayment(incoming())
+        && incoming().loanId == existing().loanId
+        && incoming().memberId == existing().memberId
+        && incoming().amountTzs == existing().amountTzs
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'reversalReason', 'note', 'updatedAt', 'memberUid'
+        ]);
+      allow delete: if false;
+    }
+
+    // --- PEER LOANS (member-to-member; visible to lender, borrower, or admin) ---
+    match /peer_loans/{peerLoanId} {
+      allow get: if isSignedIn() && isValidId(peerLoanId) && (
+        isAdmin() || existing().lenderUid == request.auth.uid || existing().borrowerUid == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() || existing().lenderUid == request.auth.uid || existing().borrowerUid == request.auth.uid
+      );
+      allow create: if isAdmin() && isValidId(peerLoanId) && isValidPeerLoan(incoming())
+        && incoming().keys().hasAll([
+          'lenderMemberId', 'lenderName', 'lenderUid', 'borrowerMemberId',
+          'borrowerName', 'borrowerUid', 'amountTzs', 'amountRepaidTzs',
+          'outstandingTzs', 'dueDateMs', 'status', 'recordedByUid', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'lenderMemberId', 'lenderName', 'lenderUid', 'borrowerMemberId',
+          'borrowerName', 'borrowerUid', 'amountTzs', 'amountRepaidTzs',
+          'outstandingTzs', 'dueDateMs', 'note', 'status', 'recordedByUid',
+          'reversalReason', 'createdAt', 'updatedAt'
+        ]);
+      allow update: if isAdmin() && isValidId(peerLoanId) && isValidPeerLoan(incoming())
+        && incoming().lenderMemberId == existing().lenderMemberId
+        && incoming().borrowerMemberId == existing().borrowerMemberId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'amountRepaidTzs', 'outstandingTzs', 'status', 'dueDateMs', 'note',
+          'reversalReason', 'updatedAt', 'lenderUid', 'borrowerUid'
+        ]);
+      allow delete: if false;
+    }
+
+    // --- TRANSACTIONS JOURNAL (never deleted; members see ONLY their own) ---
+    match /transactions/{txId} {
+      allow get: if isSignedIn() && isValidId(txId) && (isAdmin() || existing().memberUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || existing().memberUid == request.auth.uid);
+      allow create: if isAdmin() && isValidId(txId) && isValidTransaction(incoming())
+        && incoming().keys().hasAll([
+          'txType', 'direction', 'memberId', 'memberName', 'memberUid',
+          'amountTzs', 'referenceId', 'description', 'status', 'recordedByUid',
+          'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'txType', 'direction', 'memberId', 'memberName', 'memberUid',
+          'amountTzs', 'referenceId', 'description', 'status', 'recordedByUid',
+          'createdAt', 'updatedAt'
+        ]);
+      allow update: if isAdmin() && isValidId(txId) && isValidTransaction(incoming())
+        && incoming().amountTzs == existing().amountTzs
+        && incoming().txType == existing().txType
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt', 'memberUid']);
+      allow delete: if false;
+    }
+
+    // --- AUDIT LOGS (strictly append-only, admin only) ---
+    match /audit_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(logId) && isValidAuditLog(incoming())
+        && incoming().keys().hasAll(['action', 'entityType', 'entityId', 'summary', 'actorUid', 'actorEmail', 'createdAt'])
+        && incoming().keys().hasOnly(['action', 'entityType', 'entityId', 'summary', 'actorUid', 'actorEmail', 'previousValue', 'newValue', 'reason', 'createdAt']);
+      allow update, delete: if false;
+    }
+
+    // --- NOTIFICATIONS (group broadcasts or member-specific) ---
+    match /notifications/{notifId} {
+      allow get: if isSignedIn() && isValidId(notifId) && (
+        isAdmin() || existing().recipientScope == 'GROUP' || existing().memberUid == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() || existing().recipientScope == 'GROUP' || existing().memberUid == request.auth.uid
+      );
+      allow create: if isAdmin() && isValidId(notifId) && isValidNotification(incoming())
+        && incoming().keys().hasAll(['titleEn', 'titleSw', 'bodyEn', 'bodySw', 'category', 'memberId', 'memberUid', 'recipientScope', 'createdAt'])
+        && incoming().keys().hasOnly(['titleEn', 'titleSw', 'bodyEn', 'bodySw', 'category', 'memberId', 'memberUid', 'recipientScope', 'createdAt']);
+      allow update, delete: if false;
+    }
+  }
+}
